@@ -1,3 +1,4 @@
+
 import { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, AttachmentBuilder, MessageFlags } from 'discord.js';
 import { createEmbed, successEmbed } from '../utils/embeds.js';
 import { createTicket, closeTicket, claimTicket, updateTicketPriority } from '../services/ticket.js';
@@ -117,14 +118,14 @@ const createTicketHandler = {
 
       const config = await getGuildConfig(client, interaction.guildId);
       const maxTicketsPerUser = config.maxTicketsPerUser || 3;
-      
+
       const { getUserTicketCount } = await import('../services/ticket.js');
       const currentTicketCount = await getUserTicketCount(interaction.guildId, interaction.user.id);
-      
+
       if (currentTicketCount >= maxTicketsPerUser) {
         return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `You have reached the maximum number of open tickets (${maxTicketsPerUser}).\n\nPlease close your existing tickets before creating a new one.\n\n**Current Tickets:** ${currentTicketCount}/${maxTicketsPerUser}` });
       }
-      
+
       const modal = new ModalBuilder()
         .setCustomId('create_ticket_modal')
         .setTitle('Create a Ticket');
@@ -154,29 +155,66 @@ const createTicketModalHandler = {
   name: 'create_ticket_modal',
   async execute(interaction, client) {
     try {
-      if (!(await ensureGuildContext(interaction))) return;
+      logger.info(`[TICKETS] Modal submitted by ${interaction.user.tag}`);
 
-      const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
-      if (!deferSuccess) return;
-      
-      const reason = interaction.fields.getTextInputValue('reason');
+      if (!(await ensureGuildContext(interaction))) {
+        logger.warn('[TICKETS] Invalid guild context.');
+        return;
+      }
+
+      const reason = interaction.fields.getTextInputValue('reason')?.trim();
+
+      if (!reason) {
+        return await interaction.reply({
+          content: 'Please provide a reason for creating your ticket.',
+          flags: MessageFlags.Ephemeral
+        });
+      }
+
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
+
+      logger.info(`[TICKETS] Creating ticket for user ${interaction.user.id}`);
+
       const config = await getGuildConfig(client, interaction.guildId);
       const categoryId = config.ticketCategoryId || null;
-      
+
       const { channel } = await createTicket(
         interaction.guild,
         interaction.member,
         categoryId,
         reason
       );
+
+      logger.info(`[TICKETS] Ticket successfully created: ${channel.id}`);
+
       await interaction.editReply({
-        embeds: [successEmbed(
-          'Ticket Created',
-          `Your ticket has been created in ${channel}!`
-        )]
+        embeds: [
+          successEmbed(
+            'Ticket Created',
+            `Your ticket has been created in ${channel}!`
+          )
+        ]
       });
+
     } catch (error) {
-      await handleInteractionError(interaction, error, { type: 'button', handler: 'ticket', customId: interaction.customId });
+      logger.error('[TICKETS] Ticket modal submission failed:', error);
+
+      const errorMessage =
+        'Something went wrong while creating your ticket. Please contact staff.';
+
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply({
+          content: errorMessage,
+          embeds: []
+        }).catch(() => {});
+      } else {
+        await interaction.reply({
+          content: errorMessage,
+          flags: MessageFlags.Ephemeral
+        }).catch(() => {});
+      }
     }
   }
 };
@@ -252,7 +290,7 @@ const claimTicketHandler = {
 
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
-      
+
       await claimTicket(interaction.channel, interaction.user);
       await interaction.editReply({ embeds: [successEmbed('Ticket Claimed', 'You have claimed this ticket.')] });
     } catch (error) {
@@ -276,7 +314,7 @@ const priorityTicketHandler = {
 
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
-      
+
       const priority = args?.[0];
       if (!priority) {
         await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'A priority value is required.' });
@@ -316,13 +354,12 @@ const pinTicketHandler = {
       }
 
       const hasPingEmoji = channel.name.startsWith('📌');
-      
+
       if (hasPingEmoji) {
-        
         const newName = channel.name.replace(/^📌\s*/, '');
         await channel.edit({
           name: newName,
-          position: 999 
+          position: 999
         });
 
         await interaction.editReply({
@@ -341,11 +378,10 @@ const pinTicketHandler = {
           userId: interaction.user.id
         });
       } else {
-        
         const pinnedName = `📌 ${channel.name}`;
         await channel.edit({
           name: pinnedName,
-          position: 0 
+          position: 0
         });
 
         await interaction.editReply({
@@ -402,7 +438,7 @@ const unclaimTicketHandler = {
 
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
-      
+
       const { unclaimTicket } = await import('../services/ticket.js');
       await unclaimTicket(interaction.channel, interaction.member);
       await interaction.editReply({ embeds: [successEmbed('Ticket Unclaimed', 'This ticket has been unclaimed.')] });
@@ -427,7 +463,7 @@ const reopenTicketHandler = {
 
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
-      
+
       const { reopenTicket } = await import('../services/ticket.js');
       const { movedToOpenCategory, openCategoryMoveFailed } = await reopenTicket(interaction.channel, interaction.member);
       let reopenMessage = 'This ticket has been reopened.';
@@ -456,7 +492,7 @@ const deleteTicketHandler = {
 
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
-      
+
       const { deleteTicket } = await import('../services/ticket.js');
       await deleteTicket(interaction.channel, interaction.member);
       await interaction.editReply({ embeds: [successEmbed('Ticket Deleted', 'This ticket will be deleted shortly.')] });
@@ -472,14 +508,14 @@ const deleteTicketHandler = {
 };
 
 export default createTicketHandler;
-export { 
-  createTicketModalHandler, 
+export {
+  createTicketModalHandler,
   closeTicketModalHandler,
-  closeTicketHandler, 
-  claimTicketHandler, 
+  closeTicketHandler,
+  claimTicketHandler,
   priorityTicketHandler,
   pinTicketHandler,
   unclaimTicketHandler,
   reopenTicketHandler,
-  deleteTicketHandler 
+  deleteTicketHandler
 };
