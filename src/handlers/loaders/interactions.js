@@ -1,3 +1,4 @@
+
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -37,30 +38,63 @@ export default async (client) => {
         let loadedCount = 0;
 
         for (const filePath of interactionFiles) {
-          const relativePath = filePath.slice(interactionsPath.length + 1).replace(/\\/g, '/');
+          const relativePath = filePath
+            .slice(interactionsPath.length + 1)
+            .replace(/\\/g, '/');
+
           const fileName = relativePath.split('/').pop();
 
           try {
             const module = await import(pathToFileURL(filePath).href);
             const moduleExport = module.default;
-            const interactions = Array.isArray(moduleExport) ? moduleExport : [moduleExport];
+            const interactions = Array.isArray(moduleExport)
+              ? moduleExport
+              : [moduleExport];
 
             for (const interaction of interactions) {
               if (!interaction?.name || !interaction?.execute) {
-                logger.warn(`Interaction ${relativePath} in ${type} is missing required properties.`);
+                logger.warn(
+                  `Interaction ${relativePath} in ${type} is missing required properties.`
+                );
                 continue;
               }
 
               client[type].set(interaction.name, interaction);
               loadedCount += 1;
-              logger.info(`Loaded ${type.slice(0, -1)}: ${interaction.name} (${fileName})`);
+
+              logger.info(
+                `Loaded ${type.slice(0, -1)}: ${interaction.name} (${fileName})`
+              );
+
+              // Extra debugging for ticket modal registration
+              if (interaction.name === 'create_ticket_modal') {
+                logger.info(
+                  'SUCCESS: create_ticket_modal registered in client.modals'
+                );
+              }
             }
           } catch (error) {
-            logger.error(`Error loading interaction ${relativePath} in ${type}:`, error);
+            logger.error(
+              `Error loading interaction ${relativePath} in ${type}:`,
+              error
+            );
           }
         }
 
         logger.info(`Loaded ${loadedCount} ${type}`);
+
+        // Confirm the ticket modal exists after loading modals
+        if (type === 'modals') {
+          const ticketModal = client.modals.get('create_ticket_modal');
+
+          if (ticketModal) {
+            logger.info('SUCCESS: Ticket creation modal is ready.');
+          } else {
+            logger.error(
+              'ERROR: create_ticket_modal was NOT found in client.modals!'
+            );
+          }
+        }
       } catch (error) {
         if (error.code !== 'ENOENT') {
           logger.error(`Error loading ${type}:`, error);
