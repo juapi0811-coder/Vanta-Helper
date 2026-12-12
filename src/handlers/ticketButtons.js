@@ -207,18 +207,18 @@ const createTicketHandler = {
         .setCustomId('starting_amount')
         .setLabel('How much will you start trading with?')
         .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Enter your starting amount...')
+        .setPlaceholder('e.g. $500 or 5 SOL')
         .setRequired(true)
         .setMaxLength(200);
 
       // Question 3
       const goalsInput = new TextInputBuilder()
         .setCustomId('goals')
-        .setLabel('What are you looking for?')
-        .setStyle(TextInputStyle.Paragraph)
-        .setPlaceholder('Tell us what you are looking for in Vanta...')
+        .setLabel('How old are you?')
+        .setStyle(TextInputStyle.Short)
+        .setPlaceholder('Enter your age...')
         .setRequired(true)
-        .setMaxLength(1000);
+        .setMaxLength(3);
 
       // Question 4
       const sourceInput = new TextInputBuilder()
@@ -290,7 +290,7 @@ const createTicketModalHandler = {
         '**How much do you plan to start trading with?**',
         startingAmount,
         '',
-        '**What are you looking for?**',
+        '**How old are you?**',
         goals,
         '',
         '**Where did you find Vanta?**',
